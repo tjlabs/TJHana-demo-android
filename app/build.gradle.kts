@@ -129,7 +129,7 @@ android {
 }
 
 dependencies {
-    implementation("com.github.tjlabs:TJHana-sdk-android:1.1.14")
+    implementation("com.github.tjlabs:TJHana-sdk-android:1.1.15")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
