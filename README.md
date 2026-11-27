@@ -5,11 +5,11 @@
 TJHana-demo-android is a minimal Android sample app for integrating **TJLabs Hana SDK (AAR)**.
 
 <!-- JUPITER_SDK_VERSION_START -->
-Jupiter SDK version: 2.0.44
+Jupiter SDK version: 2.0.46
 <!-- JUPITER_SDK_VERSION_END -->
 
 <!-- HANA_SDK_AAR_VERSION_START -->
-Hana SDK: `com.github.tjlabs:TJHana-sdk-android:1.1.13` (JitPack)
+Hana SDK: `com.github.tjlabs:TJHana-sdk-android:1.1.15` (JitPack)
 <!-- HANA_SDK_AAR_VERSION_END -->
 
 The app demonstrates Hana SDK flows with:
@@ -153,10 +153,10 @@ dependencyResolutionManagement {
 // app/build.gradle.kts
 <!-- APP_DEPENDENCIES_START -->
 dependencies {
-    implementation("com.github.tjlabs:TJHana-sdk-android:1.1.13")
+    implementation("com.github.tjlabs:TJHana-sdk-android:1.1.15")
     // Jupiter SDK 는 Hana SDK 의 transitive dependency 로 자동 포함됩니다.
     // 명시적으로 pinning 하고 싶을 때만 아래 줄을 추가하세요.
-    // implementation("com.github.tjlabs:TJLabsJupiter-sdk-android:2.0.44")
+    // implementation("com.github.tjlabs:TJLabsJupiter-sdk-android:2.0.46")
 }
 <!-- APP_DEPENDENCIES_END -->
 ```
@@ -229,6 +229,10 @@ override fun onWarpSelectionChanged(wards: List<WarpWard>) {
 - 선택된 ward 조합이 바뀔 때
 - 조합은 같고 1등만 바뀔 때 — 새 1등이 마지막으로 전달된 1등보다 `leaderMarginDb` (기본 3 dB) 이상 높은
   상태가 `leaderDwellTicks` (기본 3회) 연속 유지되면
+
+앱이 백그라운드(잠금 화면 포함)에 있다가 돌아오면 SDK 가 BLE 스캔을 다시 시작해, 복귀 후 몇 초 안에
+`onWarpSelectionChanged` 가 다시 옵니다 (1.1.15+). 앱에서 `onResume` 마다 `startService()` · `restartScan()` 을
+부를 필요는 없습니다.
 
 판정 기준은 기본값으로 충분합니다. 바꿔야 할 때만 (`setDecisionConfig` 를 호출하지 않으면 아래 기본값 그대로):
 
@@ -319,6 +323,7 @@ jupiterManager.requestRouting(
   - 5 보다 작으면 5, 100 보다 크면 100 으로 설정됩니다.
   - `initialize` 전후 · 서비스 중 언제든 호출할 수 있고, 이후 `initialize` 에도 값이 유지됩니다.
   - 값이 작을수록 측위가 흔들릴 때 재탐색이 잦아집니다. 보행자 모드 판정에는 영향이 없습니다.
+  - 1.1.14 부터는 20 m 미만 값도 측위 추적 · 탐색 모두에 그대로 적용됩니다 (1.1.13 은 추적 중 20 m 미만 값이 반영되지 않음).
 - SDK 가 자동으로 다시 요청하는 경로 (측위 안정 직후 · 이탈 재탐색) 에는 경유지가 실리지 않고 목적지까지의 경로가 옵니다.
 
 Delegate callbacks used in this demo:
@@ -338,6 +343,43 @@ override fun isNavigationRouteFailed() { }   // 이탈 재탐색 등 SDK 자동 
 - `demoSectorId = 1`
 - `demoDestination = Point(level_id = 6, x = 7, y = -3)` (하나 좌표계 · B2)
 - Jupiter `startService(resultIntervalMs = 1000, mode = UserMode.MODE_VEHICLE)`
+
+## Migration Notes (1.1.14 → 1.1.15)
+
+API 변경 없음 — 버전만 올리면 됩니다.
+
+### Warp — 백그라운드 복귀 후 선택 알림 지연 수정
+
+- 1.1.14 까지는 앱이 백그라운드(다른 앱 · 화면 꺼짐 · 잠금 화면)에 5 분 가까이 있다 돌아오면
+  `onWarpSelectionChanged` 가 최대 5 분 늦게 올 수 있었습니다 (백그라운드에서 다시 시작된 BLE 스캔은
+  포그라운드로 와도 결과가 오지 않음).
+- 1.1.15 부터는 포그라운드 · 잠금 해제가 되는 순간 스캔을 다시 시작해 복귀 후 약 3 초 안에 알림이 옵니다.
+- 1.1.14 에서 우회로 `onResume` 에 `warpView.restartScan()` 을 넣었다면 그대로 둬도 되고 지워도 됩니다.
+- 실행 중 `startService()` 를 다시 부르면 결과는 예전처럼 `onWarpSuccess(false, DUPLICATE_SERVICE)` 이고, 스캔만 다시 시작합니다.
+
+### 서버 이벤트
+
+- Warp · Venus 사용 이벤트(시작 · 종료 · 번들 로드 · 앱 전환 · 스캔 재시작 등)를 서버(mobile-event)로 보냅니다.
+  앱 쪽 설정은 필요 없습니다.
+
+### 하위 SDK 버전 (transitive, 1.1.15)
+
+- Jupiter SDK `2.0.46` · Resource SDK `1.1.25` · Auth SDK `1.0.29` · Common SDK `1.0.32` (1.1.14 와 같음)
+
+## Migration Notes (1.1.13 → 1.1.14)
+
+API 변경 없음 — 버전만 올리면 됩니다.
+
+### 20 m 미만 경로 이탈 거리 반영
+
+- `setRouteFollowingDistance(distance)` 에 **20 m 미만** 값을 주면 1.1.13 에서는 측위 추적 중 판정 기준이 20 m 로 고정돼
+  경로에서 한참 벗어나야 이탈 (`isUserGuidanceOut`) 이 났습니다. 1.1.14 부터는 설정한 거리 그대로 판정합니다
+  (예: 10 m 설정 시 경로에서 약 10 m 벗어나면 이탈).
+- 20 m 이상 값과 기본값 (on-prem 30 m) 은 1.1.13 과 같습니다.
+
+### 하위 SDK 버전 (transitive, 1.1.14)
+
+- Jupiter SDK `2.0.46` · Resource SDK `1.1.25` · Auth SDK `1.0.29` · Common SDK `1.0.32` (Jupiter 만 2.0.44 → 2.0.46)
 
 ## Migration Notes (1.1.12 → 1.1.13)
 
